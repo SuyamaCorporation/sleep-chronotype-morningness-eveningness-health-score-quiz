@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>睡眠クロノタイプ 判定クイズ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .option-btn { transition: all 0.2s; }
+  .option-btn:hover { transform: translateX(4px); }
+  .option-selected { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; border-color: transparent; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+  .fade-in { animation: fadeIn 0.4s ease-out; }
+  .chronotype-bar { transition: width 1s ease-out; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-indigo-50 to-purple-100 min-h-screen" role="main">
+<div class="max-w-2xl mx-auto p-4">
+  <header class="text-center mb-6">
+    <h1 class="text-3xl font-bold text-indigo-900">🌙 睡眠クロノタイプ 診断</h1>
+    <p class="text-indigo-700 mt-1">MEQ（朝型・夜型質問票）ベースの10問クイズ</p>
+  </header>
+
+  <!-- クイズ画面 -->
+  <div id="quiz-screen">
+    <div class="bg-white rounded-2xl shadow-lg p-6 mb-4">
+      <div class="flex items-center justify-between mb-4">
+        <span class="text-sm text-gray-500" id="q-num">質問 1 / 10</span>
+        <div class="flex gap-1" id="q-dots" aria-label="進捗インジケーター"></div>
+      </div>
+      <div class="bg-indigo-50 rounded-full h-2 mb-6">
+        <div class="bg-indigo-500 h-2 rounded-full transition-all duration-500" id="progress-bar" style="width:10%"></div>
+      </div>
+      <h2 class="text-lg font-semibold text-gray-800 mb-6 leading-relaxed fade-in" id="q-text"></h2>
+      <div class="space-y-3" id="q-options" role="radiogroup" aria-label="回答選択肢"></div>
+    </div>
+    <div class="flex gap-3">
+      <button onclick="prevQuestion()" id="btn-prev-q"
+        class="px-5 py-3 bg-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-300 transition-all focus:outline-none focus:ring-2 focus:ring-gray-400 disabled:opacity-40"
+        aria-label="前の質問へ" disabled>← 前へ</button>
+      <button onclick="nextQuestion()" id="btn-next-q"
+        class="flex-1 py-3 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-40"
+        aria-label="次の質問へ" disabled>次の質問 →</button>
+    </div>
+  </div>
+
+  <!-- 結果画面 -->
+  <div id="result-screen" style="display:none;" class="fade-in">
+    <div class="bg-white rounded-2xl shadow-lg p-6 mb-4 text-center">
+      <div class="text-6xl mb-3" id="result-emoji"></div>
+      <h2 class="text-2xl font-bold text-gray-800 mb-1" id="result-type"></h2>
+      <div class="text-lg text-indigo-600 font-medium mb-4" id="result-score-label"></div>
+      <!-- スコアバー -->
+      <div class="mb-6">
+        <div class="relative bg-gradient-to-r from-orange-200 via-yellow-200 to-indigo-200 h-6 rounded-full overflow-hidden">
+          <div class="absolute top-0 h-6 w-2 bg-indigo-800 rounded-full transition-all duration-1000" id="score-pointer" style="left:50%"></div>
+        </div>
+        <div class="flex justify-between text-xs text-gray-500 mt-1">
+          <span>夜型</span><span>中間型</span><span>朝型</span>
+        </div>
+      </div>
+      <p class="text-gray-700 leading-relaxed" id="result-desc"></p>
+    </div>
+    <!-- アドバイス -->
+    <div class="bg-white rounded-2xl shadow-lg p-6 mb-4">
+      <h3 class="text-lg font-semibold text-gray-800 mb-3">🌟 パーソナライズアドバイス</h3>
+      <div id="advice-list" class="space-y-3"></div>
+    </div>
+    <!-- サーカディアンリズム説明 -->
+    <div class="bg-indigo-50 rounded-2xl p-5 mb-4">
+      <h3 class="text-md font-semibold text-indigo-800 mb-2">💡 サーカディアンリズムとは</h3>
+      <p class="text-sm text-indigo-700 leading-relaxed">体内時計（約24時間周期）が体温・ホルモン・代謝を調節します。クロノタイプは遺伝的要因が強く、無理に変えようとすると「社会的時差ぼけ」を招くことがあります。自分のクロノタイプに合わせた生活リズムを整えることが健康維持の基本です。</p>
+    </div>
+    <button onclick="restartQuiz()"
+      class="w-full py-3 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      もう一度診断する
+    </button>
+  </div>
+</div>
+
+<script>
+const questions = [
+  {
+    text: "もし翌日が完全な自由日で何も予定がなければ、何時頃に起きますか？",
+    options: [
+      { text: "5:00〜6:30", score: 5 },
+      { text: "6:30〜7:45", score: 4 },
+      { text: "7:45〜9:45", score: 3 },
+      { text: "9:45〜11:00", score: 2 },
+      { text: "11:00以降", score: 1 },
+    ]
+  },
+  {
+    text: "朝、起床後どのくらい時間が経てばすっきり目覚めた感じになりますか？",
+    options: [
+      { text: "0〜10分", score: 5 },
+      { text: "11〜20分", score: 4 },
+      { text: "21〜40分", score: 3 },
+      { text: "41〜60分", score: 2 },
+      { text: "60分以上", score: 1 },
+    ]
+  },
+  {
+    text: "夜、眠くなって「もう寝なければ」と思う時刻はいつですか？（翌日の予定がない場合）",
+    options: [
+      { text: "20:00〜21:00", score: 5 },
+      { text: "21:00〜22:15", score: 4 },
+      { text: "22:15〜0:30", score: 3 },
+      { text: "0:30〜1:45", score: 2 },
+      { text: "1:45以降", score: 1 },
+    ]
+  },
+  {
+    text: "自分の「体のピーク時間帯」はいつだと思いますか？",
+    options: [
+      { text: "5:00〜8:00", score: 5 },
+      { text: "8:00〜10:00", score: 4 },
+      { text: "10:00〜17:00", score: 3 },
+      { text: "17:00〜22:00", score: 2 },
+      { text: "22:00以降", score: 1 },
+    ]
+  },
+  {
+    text: "毎朝6時に起きなければならないとしたら、どのくらい大変ですか？",
+    options: [
+      { text: "全く大変でない", score: 5 },
+      { text: "少し大変", score: 4 },
+      { text: "かなり大変", score: 3 },
+      { text: "非常に大変", score: 2 },
+      { text: "とても無理", score: 1 },
+    ]
+  },
+  {
+    text: "朝型／夜型で自分を分類するなら？",
+    options: [
+      { text: "はっきりした朝型", score: 5 },
+      { text: "どちらかというと朝型", score: 4 },
+      { text: "どちらでもない", score: 3 },
+      { text: "どちらかというと夜型", score: 2 },
+      { text: "はっきりした夜型", score: 1 },
+    ]
+  },
+  {
+    text: "翌日に重要な試験がある場合、いつ勉強すると最も効率がよいですか？",
+    options: [
+      { text: "深夜（翌日2〜5時）まで起きて", score: 1 },
+      { text: "夜（22〜24時）", score: 2 },
+      { text: "午後（14〜18時）", score: 3 },
+      { text: "午前（8〜12時）", score: 4 },
+      { text: "早朝（4〜7時）", score: 5 },
+    ]
+  },
+  {
+    text: "普段、夕食後どのくらいで眠くなりますか？",
+    options: [
+      { text: "1時間以内", score: 5 },
+      { text: "1〜2時間", score: 4 },
+      { text: "2〜3時間", score: 3 },
+      { text: "3〜4時間", score: 2 },
+      { text: "4時間以上", score: 1 },
+    ]
+  },
+  {
+    text: "運動や激しい身体活動をするなら、いつが最もやりやすいですか？",
+    options: [
+      { text: "早朝（6〜8時）", score: 5 },
+      { text: "午前（9〜11時）", score: 4 },
+      { text: "昼頃（12〜14時）", score: 3 },
+      { text: "夕方（17〜19時）", score: 2 },
+      { text: "夜（20時以降）", score: 1 },
+    ]
+  },
+  {
+    text: "友人が週末の朝6時に「軽い朝食を一緒にどう？」と誘ってきたら？",
+    options: [
+      { text: "喜んで参加できる", score: 5 },
+      { text: "まあ問題ない", score: 4 },
+      { text: "少し辛いが行ける", score: 3 },
+      { text: "かなり辛い", score: 2 },
+      { text: "絶対に無理", score: 1 },
+    ]
+  },
+];
+
+const chronotypes = [
+  { min: 10, max: 17, type: "夜型", emoji: "🦉", color: "text-indigo-700", advice: [
+    "睡眠は22〜7時ではなく自分の体内時計に合わせた0〜9時を目標に",
+    "平日と休日の睡眠時刻の差（社会的時差ぼけ）を1時間以内に抑える",
+    "朝の光を意図的に浴びて体内時計のズレを補正する",
+    "重要な会議・作業は午後〜夕方に設定すると効率的",
+    "カフェインは15時以降は避け、就寝4〜6時間前をカットオフに",
+  ]},
+  { min: 18, max: 22, type: "やや夜型", emoji: "🌛", color: "text-blue-700", advice: [
+    "起床時間を毎日一定に保つことで体内時計のリズムが整いやすい",
+    "夜のスマホ・PCのブルーライトを就寝1時間前からカット",
+    "夜の軽いストレッチや読書でリラックスルーティンを作る",
+    "週末の寝坊は1時間以内に抑えて体内時計のリセットを防ぐ",
+    "昼食後の15〜20分の仮眠（パワーナップ）で午後の集中力を補う",
+  ]},
+  { min: 23, max: 28, type: "中間型", emoji: "⚖️", color: "text-purple-700", advice: [
+    "中間型は比較的柔軟なスケジュールへの適応力がある",
+    "7〜9時間の一定した睡眠時間を確保することが最優先",
+    "就寝・起床時刻を±30分の範囲で管理して体内時計を安定させる",
+    "適度な日中の運動（有酸素運動30分）で睡眠の質を向上",
+    "寝室の温度は18〜20℃、暗くすることで深い眠りを促進",
+  ]},
+  { min: 29, max: 33, type: "やや朝型", emoji: "🌤️", color: "text-orange-700", advice: [
+    "朝のゴールデンタイム（起床後2〜3時間）に創造的な作業を集中させる",
+    "夜の予定が続く週は土曜の朝に「補填睡眠」を計画的に取る",
+    "夕方18時以降のカフェインを避け、21時以降は照明を暗めに",
+    "夜に起こる重要なタスクの前日は少し就寝を遅らせる調整も有効",
+    "朝食は必ず取ることでサーカディアンリズムの同期を強化",
+  ]},
+  { min: 34, max: 50, type: "朝型", emoji: "🌅", color: "text-yellow-700", advice: [
+    "起床後すぐに自然光を浴びることで体内時計の同期をさらに強化",
+    "重要な決断・創造的作業は午前中の早い時間帯に設定する",
+    "夜のスケジュールは20時以降に入れないようエネルギー配分を最適化",
+    "夜の社交行事の翌日は起床を普段より1時間遅く設定して疲労回復",
+    "睡眠負債を週末に過剰補填（3時間以上の寝坊）するのは逆効果",
+  ]},
+];
+
+function escapeHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+}
+
+let currentQ = 0;
+let answers = new Array(questions.length).fill(null);
+
+function renderQuestion() {
+  const q = questions[currentQ];
+  document.getElementById('q-num').textContent = `質問 ${currentQ+1} / ${questions.length}`;
+  document.getElementById('progress-bar').style.width = `${((currentQ+1)/questions.length)*100}%`;
+
+  const textEl = document.getElementById('q-text');
+  textEl.classList.remove('fade-in');
+  void textEl.offsetWidth;
+  textEl.classList.add('fade-in');
+  textEl.textContent = q.text;
+
+  const optEl = document.getElementById('q-options');
+  optEl.innerHTML = q.options.map((o, i) => ` // xss-ok: 数値のみ（i, answers[currentQ]===i はbooleanまたはインデックス）
+    <button onclick="selectOption(${i})" role="radio" aria-checked="${answers[currentQ]===i}"
+      class="option-btn w-full text-left px-4 py-3 rounded-xl border-2 font-medium transition-all focus:outline-none focus:ring-2 focus:ring-indigo-400 ${answers[currentQ]===i ? 'option-selected' : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-indigo-300'}"
+      aria-label="${escapeHtml(o.text)}">
+      ${escapeHtml(o.text)}
+    </button>
+  `).join('');
+
+  const dots = document.getElementById('q-dots');
+  dots.innerHTML = questions.map((_,i) => `<div class="w-2 h-2 rounded-full ${i===currentQ?'bg-indigo-600':answers[i]!==null?'bg-indigo-300':'bg-gray-200'}"></div>`).join('');
+
+  document.getElementById('btn-prev-q').disabled = currentQ === 0;
+  document.getElementById('btn-next-q').disabled = answers[currentQ] === null;
+  document.getElementById('btn-next-q').textContent = currentQ === questions.length-1 ? '結果を見る →' : '次の質問 →';
+}
+
+function selectOption(idx) {
+  answers[currentQ] = idx;
+  renderQuestion();
+}
+
+function nextQuestion() {
+  if(answers[currentQ] === null) return;
+  if(currentQ < questions.length - 1) {
+    currentQ++;
+    renderQuestion();
+  } else {
+    showResult();
+  }
+}
+
+function prevQuestion() {
+  if(currentQ > 0) { currentQ--; renderQuestion(); }
+}
+
+function showResult() {
+  const totalScore = answers.reduce((sum, ansIdx, qIdx) => {
+    if(ansIdx === null) return sum;
+    return sum + questions[qIdx].options[ansIdx].score;
+  }, 0);
+
+  const ct = chronotypes.find(c => totalScore >= c.min && totalScore <= c.max)
+    || (totalScore < 10 ? chronotypes[0] : chronotypes[4]);
+
+  document.getElementById('quiz-screen').style.display = 'none';
+  document.getElementById('result-screen').style.display = '';
+
+  document.getElementById('result-emoji').textContent = ct.emoji;
+  document.getElementById('result-type').textContent = ct.type;
+  document.getElementById('result-score-label').textContent = `スコア: ${totalScore} 点（満点50点）`;
+
+  // スコアポインタ: 10点=0% 50点=100%
+  const pct = Math.min(100, Math.max(0, (totalScore - 10) / 40 * 100));
+  document.getElementById('score-pointer').style.left = pct + '%';
+
+  const descMap = {
+    "夜型": "あなたは典型的な夜型クロノタイプ（イブニング・クロノタイプ）です。夜に活動エネルギーが高まり、朝は苦手なタイプ。現代社会のスケジュールとの「社会的時差ぼけ」が生じやすいため、光療法や睡眠衛生の改善が特に重要です。",
+    "やや夜型": "どちらかというと夜型寄りのクロノタイプです。夕方以降にパフォーマンスが上がる傾向があります。ライフスタイルの工夫でサーカディアンリズムを整えやすいポジションです。",
+    "中間型": "朝型でも夜型でもない中間タイプ（インターメディエイト型）です。最も多くの人が当てはまるタイプで、スケジュールへの適応力が比較的高いです。",
+    "やや朝型": "どちらかというと朝型のクロノタイプです。午前中にベストパフォーマンスが出やすく、仕事効率が高い時間帯を活かした計画が有効です。",
+    "朝型": "典型的な朝型クロノタイプ（モーニング・クロノタイプ）です。早朝から活動エネルギーが高く、夜は早めに眠くなります。早起きの生活が体に合っており、自分の睡眠サイクルを大切にしましょう。",
+  };
+  document.getElementById('result-desc').textContent = descMap[ct.type];
+
+  document.getElementById('advice-list').innerHTML = ct.advice.map(a => `
+    <div class="flex items-start gap-3 p-3 bg-indigo-50 rounded-xl">
+      <span class="text-indigo-500 mt-0.5">✓</span>
+      <p class="text-sm text-gray-700">${escapeHtml(a)}</p>
+    </div>
+  `).join('');
+}
+
+function restartQuiz() {
+  currentQ = 0;
+  answers = new Array(questions.length).fill(null);
+  document.getElementById('quiz-screen').style.display = '';
+  document.getElementById('result-screen').style.display = 'none';
+  renderQuestion();
+}
+
+renderQuestion();
+</script>
+</body>
+</html>
